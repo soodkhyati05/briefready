@@ -237,25 +237,38 @@
     }
   };
 
-  const pack = obj => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(obj))));
-  const unpack = str => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(str), c => c.charCodeAt(0))));
+  const run = async (bytes, stream) =>
+    new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
+  const pack = async obj => {
+    const small = await run(new TextEncoder().encode(JSON.stringify(obj)), new CompressionStream("gzip"));
+    return btoa(String.fromCharCode(...small)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  };
+  const unpack = async (str, zipped) => {
+    let bytes = Uint8Array.from(atob(str.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+    if (zipped) bytes = await run(bytes, new DecompressionStream("gzip"));
+    return JSON.parse(new TextDecoder().decode(bytes));
+  };
 
   $("share").onclick = async () => {
-    const link = location.origin + location.pathname + "#b=" + pack({ brief, text: edited ? $("brief").value : "" });
+    const link = pack({ brief, text: edited ? $("brief").value : "" })
+      .then(code => location.origin + location.pathname + "#z=" + code);
     try {
-      await navigator.clipboard.writeText(link);
+      // Safari only allows copying if the write starts straight from the click.
+      await navigator.clipboard.write([new ClipboardItem({
+        "text/plain": link.then(t => new Blob([t], { type: "text/plain" }))
+      })]);
       $("status").textContent = "Link copied. Send it on WhatsApp or email.";
       $("share").textContent = "Link copied";
       setTimeout(() => $("share").textContent = "Copy link to share", 2000);
     } catch {
-      prompt("Copy this link:", link);
+      prompt("Copy this link:", await link);
     }
   };
 
-  function openShared() {
-    if (!location.hash.startsWith("#b=")) return;
+  async function openShared() {
+    if (!/^#[bz]=/.test(location.hash)) return;
     try {
-      const shared = unpack(location.hash.slice(3));
+      const shared = await unpack(location.hash.slice(3), location.hash[1] === "z");
       const ok = shared.brief.fields.every(f => ["confirmed", "unclear", "missing"].includes(f.status) && Array.isArray(f.options));
       if (!ok || !Array.isArray(shared.brief.deliverables)) throw new Error();
       brief = shared.brief;
