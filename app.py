@@ -1,4 +1,5 @@
 import json
+import re
 
 from dotenv import load_dotenv
 from flask import Flask, jsonify, render_template, request
@@ -22,11 +23,43 @@ Return a JSON object with:
   what to build, goal, style, features, content, deadline, budget. Each has:
   "title": 1 to 3 words
   "status": "confirmed" (clearly stated), "unclear" (vague wording) or "missing" (not mentioned)
-  "value": the client's own words if confirmed, otherwise ""
+  "value": if confirmed, an exact word-for-word quote copied from the request, otherwise ""
   "note": for unclear, quote the vague words and say why they are vague; otherwise ""
   "question": one plain question to ask the client
   "options": 2 to 4 short possible answers the client could pick
-"deliverables": short plain strings, only items the request supports"""
+"deliverables": short plain strings, only items the request supports
+Vague words such as modern, simple, nice or soon are always "unclear".
+Options must not assume a country, currency or holiday."""
+
+# Words that mean a quote cannot be trusted as a firm requirement.
+HEDGES = re.compile(r"\b(not|no|never|without|maybe|might|perhaps|possibly|if possible|[a-z]+n't)\b")
+VAGUE = re.compile(r"\b(modern|simple|nice|good|soon|asap)\b")
+
+
+def normal(text):
+    return " ".join(text.replace("’", "'").lower().split())
+
+
+def check_quotes(fields, request_text):
+    """Keep "confirmed" only if the quote is really there and is not negated, hedged or vague."""
+    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+", request_text) if s.strip()]
+    for f in fields:
+        if f["status"] != "confirmed":
+            continue
+        quote = normal(f["value"]).strip(" .!?\"")
+        pattern = r"(?<!\w)" + re.escape(quote) + r"(?!\w)"
+        found = [s for s in sentences if quote and re.search(pattern, normal(s))]
+        if not found:
+            reason = "This could not be matched to the client's exact words."
+        elif any(HEDGES.search(normal(s)) for s in found):
+            reason = f'Check the full sentence: "{found[0]}"'
+        elif VAGUE.search(quote):
+            reason = f'"{f["value"]}" can mean different things.'
+        else:
+            f["sentence"] = found[0]
+            continue
+        f.update(status="unclear", note=reason, value="")
+    return fields
 
 
 def clean(data):
@@ -73,7 +106,9 @@ def brief():
                     response_mime_type="application/json",
                 ),
             )
-            return jsonify(request=text, **clean(json.loads(response.text)))
+            result = clean(json.loads(response.text))
+            check_quotes(result["fields"], text)
+            return jsonify(request=text, **result)
         except Exception:
             app.logger.exception("%s failed, trying the next model", model)
 

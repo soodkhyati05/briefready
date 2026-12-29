@@ -92,6 +92,7 @@
       <p class="muted">Send the link to your client or developer. They can answer and send a new link back. Anyone with the link can read the brief.</p>
       <div class="row">
         <button class="main" id="copy">Copy brief</button>
+        <button id="approve">I’m the client: approve</button>
         <button id="share">Copy link to share</button>
         <button id="rebuild" hidden>Rebuild from answers</button>
       </div>
@@ -112,10 +113,14 @@
     return node;
   }
 
+  const heading = () => brief.approved
+    ? `PROJECT BRIEF (approved by client on ${brief.approved})`
+    : "PROJECT BRIEF (draft, not yet approved by client)";
+
   function briefText() {
     const list = (title, items) => ["", title, ...(items.length ? items : ["- None"])];
     const by = s => brief.fields.filter(f => f.status === s);
-    return ["PROJECT BRIEF (draft)", "", "Original request", `"${brief.request}"`,
+    return [heading(), "", "Original request", `"${brief.request}"`,
       ...list("Confirmed requirements", by("confirmed").map(f => `- ${f.title}: ${f.value}`)),
       ...list("Unclear wording", by("unclear").map(f => `- ${f.title}: ${f.note}`)),
       ...list("Decisions still missing", by("missing").map(f => `- ${f.title}`)),
@@ -126,6 +131,7 @@
 
   function answer(field, value) {
     if (!value.trim()) return;
+    brief.approved = "";
     Object.assign(field, { value: value.trim(), status: "confirmed", editing: false, answered: true });
     render();
   }
@@ -139,7 +145,7 @@
     if (field.status === "confirmed" && !field.editing) {
       const change = el("button", "Edit");
       change.onclick = () => { field.editing = true; render(); };
-      box.append(el("p", field.value), el("p", field.answered ? "Answered" : "Client’s words", "muted"), change);
+      box.append(el("p", field.value), el("p", field.answered ? "Answered" : `Client’s words: “${field.sentence || field.value}”`, "muted"), change);
       return box;
     }
 
@@ -186,6 +192,8 @@
     $("fields").replaceChildren(...brief.fields.map(card));
     if (!edited) $("brief").value = briefText();
     $("rebuild").hidden = !edited;
+    $("approve").textContent = brief.approved ? "Approved" : "I’m the client: approve";
+    $("approve").disabled = Boolean(brief.approved);
   }
 
   $("sample").onclick = () => {
@@ -224,7 +232,20 @@
     $("make").disabled = false;
   };
 
-  $("brief").oninput = () => { edited = true; $("rebuild").hidden = false; };
+  $("brief").oninput = () => {
+    edited = true;
+    if (brief.approved) {
+      brief.approved = "";
+      $("brief").value = $("brief").value.replace(/^PROJECT BRIEF.*/, heading());
+    }
+    render();
+  };
+  $("approve").onclick = () => {
+    brief.approved = new Date().toLocaleDateString("en-GB");
+    if (edited) $("brief").value = $("brief").value.replace(/^PROJECT BRIEF.*/, heading());
+    render();
+    $("status").textContent = "Approved. Copy the brief or a new link and send it to your developer.";
+  };
   $("rebuild").onclick = () => { edited = false; render(); };
 
   $("copy").onclick = async () => {
