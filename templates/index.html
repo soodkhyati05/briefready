@@ -89,8 +89,10 @@
       <h2>Brief to send</h2>
       <p class="muted">Updates as you answer. You can edit it before copying.</p>
       <textarea id="brief" rows="18" aria-label="Brief to send"></textarea>
+      <p class="muted">Send the link to your client or developer. They can answer and send a new link back. Anyone with the link can read the brief.</p>
       <div class="row">
         <button class="main" id="copy">Copy brief</button>
+        <button id="share">Copy link to share</button>
         <button id="rebuild" hidden>Rebuild from answers</button>
       </div>
     </section>
@@ -137,7 +139,7 @@
     if (field.status === "confirmed" && !field.editing) {
       const change = el("button", "Edit");
       change.onclick = () => { field.editing = true; render(); };
-      box.append(el("p", field.value), el("p", field.answered ? "Your answer" : "Client’s words", "muted"), change);
+      box.append(el("p", field.value), el("p", field.answered ? "Answered" : "Client’s words", "muted"), change);
       return box;
     }
 
@@ -234,6 +236,42 @@
       $("status").textContent = "Press Cmd+C or Ctrl+C to copy the selected text.";
     }
   };
+
+  const pack = obj => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(obj))));
+  const unpack = str => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(str), c => c.charCodeAt(0))));
+
+  $("share").onclick = async () => {
+    const link = location.origin + location.pathname + "#b=" + pack({ brief, text: edited ? $("brief").value : "" });
+    try {
+      await navigator.clipboard.writeText(link);
+      $("status").textContent = "Link copied. Send it on WhatsApp or email.";
+      $("share").textContent = "Link copied";
+      setTimeout(() => $("share").textContent = "Copy link to share", 2000);
+    } catch {
+      prompt("Copy this link:", link);
+    }
+  };
+
+  function openShared() {
+    if (!location.hash.startsWith("#b=")) return;
+    try {
+      const shared = unpack(location.hash.slice(3));
+      const ok = shared.brief.fields.every(f => ["confirmed", "unclear", "missing"].includes(f.status) && Array.isArray(f.options));
+      if (!ok || !Array.isArray(shared.brief.deliverables)) throw new Error();
+      brief = shared.brief;
+      edited = Boolean(shared.text);
+      if (edited) $("brief").value = shared.text;
+      $("request").value = brief.request;
+      render();
+      $("output").hidden = false;
+      $("status").textContent = "Shared brief opened. Answer what you can, then copy a new link and send it back.";
+      $("output").scrollIntoView();
+    } catch {
+      $("status").textContent = "This link is incomplete or damaged. Ask for it again.";
+    }
+  }
+  addEventListener("hashchange", openShared);
+  openShared();
 </script>
 </body>
 </html>
