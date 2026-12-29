@@ -6,83 +6,199 @@
 <title>BriefReady</title>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@700;800&family=Instrument+Sans:wght@400;600&display=swap" rel="stylesheet">
 <style>
-  :root { --blue:#17308a; --pale:#dbe9fb; --ink:#0c1c3f; --green:#7ee2a4; --amber:#f8c552; --red:#f28577; }
+  :root { --blue:#17308a; --paper:#f8fbff; --ink:#0c1c3f; --muted:#56627d; --line:#b9c6da; }
   * { box-sizing:border-box; }
-  body { margin:0; color:#fff; font:1.05rem/1.55 "Instrument Sans", system-ui, sans-serif;
-         background:var(--blue) linear-gradient(#ffffff12 1px, transparent 1px) 0 0/40px 40px;
-         background-image:linear-gradient(#ffffff12 1px, transparent 1px), linear-gradient(90deg, #ffffff12 1px, transparent 1px); }
-  main { max-width:72rem; margin:auto; padding:2rem 1.25rem; }
-  h1, h2, h3 { font-family:"Bricolage Grotesque", system-ui, sans-serif; line-height:1.05; }
-  h1 { font-size:clamp(2.4rem,5vw,3.8rem); margin:.5rem 0 1rem; }
-  h1 span { display:block; }
-  .top { display:grid; grid-template-columns:1fr 1fr; gap:2.5rem; align-items:center; }
-  textarea { width:100%; border:0; border-radius:8px; padding:1rem; font:inherit; color:var(--ink); background:#fff; resize:vertical; }
-  button { font:inherit; font-weight:600; border-radius:8px; padding:.75rem 1.4rem; cursor:pointer;
-           border:1px solid #ffffff99; background:transparent; color:#fff; }
-  .main { background:var(--pale); color:var(--ink); border-color:var(--pale); }
+  body { margin:0; color:#fff; font:1.05rem/1.55 "Instrument Sans", system-ui, sans-serif; background-color:var(--blue);
+         background-image:linear-gradient(#ffffff12 1px, transparent 1px), linear-gradient(90deg, #ffffff12 1px, transparent 1px); background-size:40px 40px; }
+  main { max-width:60rem; margin:auto; padding:2rem 1.25rem; }
+  h1, h2, h3 { font-family:"Bricolage Grotesque", system-ui, sans-serif; line-height:1.1; margin:0; }
+  h1 { font-size:clamp(2.4rem,6vw,3.8rem); margin-bottom:1.25rem; }
+  textarea, input { width:100%; font:inherit; color:var(--ink); background:#fff; border:1px solid var(--line); border-radius:8px; padding:.8rem 1rem; }
+  button { font:inherit; font-weight:600; color:var(--ink); background:#fff; border:1px solid var(--line); border-radius:8px; padding:.6rem 1.1rem; cursor:pointer; }
+  .main { background:#dbe9fb; }
   button:disabled { opacity:.6; cursor:wait; }
-  button:focus-visible, textarea:focus-visible { outline:3px solid var(--amber); outline-offset:2px; }
-  .row { display:flex; gap:.75rem; flex-wrap:wrap; margin-top:.75rem; }
-  .stacks { display:grid; grid-template-columns:repeat(3,1fr); gap:1rem; align-items:end; margin:3rem 0; }
+  button:focus-visible, textarea:focus-visible, input:focus-visible { outline:3px solid #f8c552; outline-offset:2px; }
+  .row { display:flex; gap:.6rem; flex-wrap:wrap; margin-top:.75rem; }
+  .sheet { background:var(--paper); color:var(--ink); border-radius:12px; padding:2rem; margin-top:2rem; }
+  .head { display:flex; justify-content:space-between; flex-wrap:wrap; gap:.5rem; }
+  .muted { color:var(--muted); margin:.25rem 0; }
+  .field { border-bottom:1px solid var(--line); padding:1.25rem 0; }
+  .badge { font-size:.85rem; font-weight:600; border-radius:6px; padding:.15rem .7rem; margin-left:.6rem; vertical-align:middle; }
+  .confirmed { background:#7ee2a4; } .unclear { background:#f8c552; } .missing { background:#f28577; }
+  .answer { display:flex; gap:.6rem; margin-top:.6rem; }
+  .stacks { display:grid; grid-template-columns:repeat(3,1fr); gap:1rem; align-items:end; min-height:14rem; }
+  .stack, .stack.confirmed, .stack.unclear, .stack.missing { background:none; }
+  .confirmed { --c:#7ee2a4; } .unclear { --c:#f8c552; } .missing { --c:#f28577; }
   .stack ul { list-style:none; margin:0; padding:0 .5rem; }
-  .stack li { background:#f7f9fd; color:var(--ink); border-left:7px solid var(--c); border-radius:4px;
-              padding:.6rem .8rem; margin-bottom:.5rem; box-shadow:0 6px 0 #0003; font-weight:600; font-size:.95rem; }
-  .stack h3 { margin:0; padding:1.2rem; text-align:center; color:var(--ink); background:var(--c);
-              border-radius:10px; box-shadow:0 10px 0 #0004; transform:perspective(500px) rotateX(14deg); }
-  #output h2 { margin-bottom:.75rem; }
-  footer { margin-top:3rem; font-size:.9rem; opacity:.8; }
-  @media (max-width:800px) { .top, .stacks { grid-template-columns:1fr; } }
+  .stack li { background:#f7f9fd; color:var(--ink); border-left:7px solid var(--c); border-radius:4px; padding:.4rem .7rem; margin-bottom:.45rem; box-shadow:0 6px 0 #0003; }
+  .stack li span { display:block; font-size:.85rem; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .stack h3 { padding:1.1rem; text-align:center; color:var(--ink); background:var(--c); border-radius:10px; box-shadow:0 10px 0 #0004; transform:perspective(500px) rotateX(16deg); }
+  h1 { font-size:clamp(1.8rem,4vw,2.6rem); }
+  .row { align-items:center; }
+  .send { margin-left:auto; background:var(--blue); color:#fff; }
+  @media (max-width:600px) { .stacks { grid-template-columns:1fr; } }
+  footer { margin-top:2rem; font-size:.9rem; opacity:.8; }
+  [hidden] { display:none !important; }
+  @media (max-width:600px) { .sheet { padding:1.25rem; } }
+
+  header { display:flex; justify-content:space-between; align-items:center; margin-bottom:1.5rem; }
+  .logo { display:flex; align-items:center; gap:.7rem; font:800 1.6rem "Bricolage Grotesque", system-ui, sans-serif; }
+  .logo i { width:2.2rem; height:1.8rem; background:linear-gradient(#7ee2a4 0 27%, transparent 0 36%, #f8c552 0 63%, transparent 0 73%, #f28577 0); }
+  .start { background:#dbe9fb; color:var(--ink); border-radius:8px; padding:.6rem 1.2rem; font-weight:600; text-decoration:none; }
+  .stacks { min-height:20rem; gap:.4rem; perspective:900px; }
+  .stack:first-child { transform:rotateY(7deg); } .stack:last-child { transform:rotateY(-7deg); }
+  .stack li { padding:.25rem .7rem; margin-bottom:.35rem; font-size:.95rem; line-height:1.35; transform:rotate(.6deg); }
+  .stack li span { font-size:.8rem; }
+  .stack h3 { position:relative; transform:none; margin-top:1.1rem; border-radius:0 0 8px 8px; box-shadow:0 14px 18px #0005; }
+  .stack h3::before { content:""; position:absolute; left:0; right:0; bottom:100%; height:1.1rem; background:var(--c); filter:brightness(.82);
+                      clip-path:polygon(5% 0, 95% 0, 100% 100%, 0 100%); }
 </style>
 </head>
 <body>
 <main>
-  <div class="top">
-    <div>
-      <h1><span>Vague request in.</span><span>Clear brief out.</span></h1>
-      <p>“Build a modern website” means one thing to a client and another to a developer. BriefReady shows what is settled and what still needs asking.</p>
-    </div>
-    <div>
-      <label for="request">Paste your client’s request</label>
-      <textarea id="request" rows="7" maxlength="4000"></textarea>
-      <div class="row">
-        <button class="main" id="make">Create brief</button>
-        <button id="sample">Try a sample request</button>
-      </div>
-      <p id="status" role="status"></p>
-    </div>
+  <header>
+    <div class="logo"><i aria-hidden="true"></i>BriefReady</div>
+    <a class="start" href="#request">Start a brief</a>
+  </header>
+  <div class="stacks" id="stacks">
+    <div class="stack confirmed"><ul></ul><h3></h3></div>
+    <div class="stack unclear"><ul></ul><h3></h3></div>
+    <div class="stack missing"><ul></ul><h3></h3></div>
   </div>
 
-  <p id="note">Example of how a request gets sorted:</p>
-  <div class="stacks">
-    <div class="stack" style="--c:var(--green)"><ul id="confirmed"><li>Website for my bakery</li></ul><h3>Confirmed <span>1</span></h3></div>
-    <div class="stack" style="--c:var(--amber)"><ul id="unclear"><li>“modern”</li></ul><h3>Unclear <span>1</span></h3></div>
-    <div class="stack" style="--c:var(--red)"><ul id="missing"><li>Deadline</li><li>Photos and prices</li></ul><h3>Missing <span>2</span></h3></div>
-  </div>
-
-  <section id="output" hidden>
-    <h2>Your brief (edit anything)</h2>
-    <textarea id="brief" rows="22" aria-label="Your brief"></textarea>
-    <div class="row"><button class="main" id="copy">Copy brief</button></div>
+  <section class="sheet">
+    <h1>What do you need built?</h1>
+    <p class="muted">Write it the way your client said it. Don’t include passwords or bank details.</p>
+    <textarea id="request" rows="5" maxlength="4000" aria-label="Client request"></textarea>
+    <div class="row">
+      <span>Try an example:</span>
+      <button id="sample">Bakery</button>
+      <button id="fest">College fest</button>
+      <button class="send" id="make">Sort my request</button>
+    </div>
+    <p id="status" role="status"></p>
   </section>
+
+  <div id="output" hidden>
+    <section class="sheet">
+      <div class="head"><h2>Your brief</h2><strong id="counts"></strong></div>
+      <p class="muted" id="original"></p>
+      <div id="fields"></div>
+    </section>
+    <section class="sheet">
+      <h2>Brief to send</h2>
+      <p class="muted">Updates as you answer. You can edit it before copying.</p>
+      <textarea id="brief" rows="18" aria-label="Brief to send"></textarea>
+      <div class="row">
+        <button class="main" id="copy">Copy brief</button>
+        <button id="rebuild" hidden>Rebuild from answers</button>
+      </div>
+    </section>
+  </div>
 
   <footer>Your text is sent to Google’s Gemini to create the brief. Don’t paste private details.</footer>
 </main>
 
 <script>
   const $ = id => document.getElementById(id);
+  let brief, edited = false;
 
-  function fill(id, items = []) {
-    $(id).replaceChildren(...items.map(text => {
-      const li = document.createElement("li");
-      li.textContent = text;
-      return li;
-    }));
-    $(id).nextElementSibling.querySelector("span").textContent = items.length;
+  function el(tag, text = "", cls = "") {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    node.className = cls;
+    return node;
+  }
+
+  function briefText() {
+    const list = (title, items) => ["", title, ...(items.length ? items : ["- None"])];
+    const by = s => brief.fields.filter(f => f.status === s);
+    return ["PROJECT BRIEF (draft)", "", "Original request", `"${brief.request}"`,
+      ...list("Confirmed requirements", by("confirmed").map(f => `- ${f.title}: ${f.value}`)),
+      ...list("Unclear wording", by("unclear").map(f => `- ${f.title}: ${f.note}`)),
+      ...list("Decisions still missing", by("missing").map(f => `- ${f.title}`)),
+      ...list("Deliverables checklist", brief.deliverables.map(d => `[ ] ${d}`)),
+      ...list("Questions for the client", brief.fields.filter(f => f.status !== "confirmed").map(f => `- ${f.question}`))
+    ].join("\n");
+  }
+
+  function answer(field, value) {
+    if (!value.trim()) return;
+    Object.assign(field, { value: value.trim(), status: "confirmed", editing: false, answered: true });
+    render();
+  }
+
+  function card(field) {
+    const box = el("div", "", "field");
+    const title = el("h3", field.title);
+    title.append(el("span", field.status[0].toUpperCase() + field.status.slice(1), "badge " + field.status));
+    box.append(title);
+
+    if (field.status === "confirmed" && !field.editing) {
+      const change = el("button", "Edit");
+      change.onclick = () => { field.editing = true; render(); };
+      box.append(el("p", field.value), el("p", field.answered ? "Your answer" : "Client’s words", "muted"), change);
+      return box;
+    }
+
+    box.append(el("p", "To be confirmed"), el("p", field.note || (field.status === "missing" ? "Not mentioned yet." : ""), "muted"),
+               el("strong", field.question));
+    const options = el("div", "", "row");
+    field.options.forEach(text => {
+      const button = el("button", text);
+      button.onclick = () => answer(field, text);
+      options.append(button);
+    });
+    const line = el("div", "", "answer");
+    const input = el("input");
+    input.placeholder = "Or type your own answer";
+    input.setAttribute("aria-label", field.question);
+    input.value = field.editing ? field.value : "";
+    input.onkeydown = e => { if (e.key === "Enter") answer(field, input.value); };
+    const save = el("button", "Save");
+    save.onclick = () => answer(field, input.value);
+    line.append(input, save);
+    box.append(options, line);
+    return box;
+  }
+
+  function drawStacks(fields) {
+    for (const status of ["confirmed", "unclear", "missing"]) {
+      const stack = document.querySelector(".stack." + status);
+      const items = fields.filter(f => f.status === status);
+      stack.querySelector("ul").replaceChildren(...items.map(f => {
+        const li = el("li");
+        const detail = status === "confirmed" ? f.value : status === "unclear" ? f.note : "To be confirmed";
+        li.append(el("strong", f.title), el("span", detail));
+        return li;
+      }));
+      stack.querySelector("h3").textContent = `${status[0].toUpperCase() + status.slice(1)} ${items.length}`;
+    }
+  }
+
+  function render() {
+    drawStacks(brief.fields);
+    const count = s => brief.fields.filter(f => f.status === s).length;
+    $("counts").textContent = `${count("confirmed")} confirmed, ${count("unclear")} unclear, ${count("missing")} missing`;
+    $("original").textContent = `“${brief.request}”`;
+    $("fields").replaceChildren(...brief.fields.map(card));
+    if (!edited) $("brief").value = briefText();
+    $("rebuild").hidden = !edited;
   }
 
   $("sample").onclick = () => {
-    $("request").value = "Hi, I need a website for my bakery. It should look modern and let people order cakes online. I want it soon, before the festive season if possible. Budget isn't huge. Maybe some payment thing also.";
+    $("request").value = "Hi, I need a website for my bakery. It should look modern and let people order cakes online. I want it soon, before the festive season if possible. Budget isn't huge.";
   };
+  $("fest").onclick = () => {
+    $("request").value = "We need a simple website for our fest, ASAP.";
+  };
+  drawStacks([
+    { status: "confirmed", title: "What to build", value: "website for our fest" },
+    { status: "unclear", title: "Style", note: "“simple”" },
+    { status: "unclear", title: "Deadline", note: "“ASAP”" },
+    { status: "missing", title: "Goal" },
+    { status: "missing", title: "Pages" }
+  ]);
 
   $("make").onclick = async () => {
     $("make").disabled = true;
@@ -95,16 +211,19 @@
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
-      ["confirmed", "unclear", "missing"].forEach(key => fill(key, data.data[key]));
-      $("note").textContent = "Your request, sorted:";
-      $("brief").value = data.brief;
+      brief = data;
+      edited = false;
+      render();
       $("output").hidden = false;
-      $("status").textContent = "Brief ready. Check it before you send it.";
+      $("status").textContent = "Brief ready. Answer the open questions below.";
     } catch (err) {
       $("status").textContent = err.message || "Something went wrong. Try again.";
     }
     $("make").disabled = false;
   };
+
+  $("brief").oninput = () => { edited = true; $("rebuild").hidden = false; };
+  $("rebuild").onclick = () => { edited = false; render(); };
 
   $("copy").onclick = async () => {
     try {
