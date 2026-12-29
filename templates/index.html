@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BriefReady</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@700;800&family=Instrument+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root { --blue:#17308a; --pale:#dbe9fb; --ink:#0c1c3f; --green:#7ee2a4; --amber:#f8c552; --red:#f28577; }
+  * { box-sizing:border-box; }
+  body { margin:0; color:#fff; font:1.05rem/1.55 "Instrument Sans", system-ui, sans-serif;
+         background:var(--blue) linear-gradient(#ffffff12 1px, transparent 1px) 0 0/40px 40px;
+         background-image:linear-gradient(#ffffff12 1px, transparent 1px), linear-gradient(90deg, #ffffff12 1px, transparent 1px); }
+  main { max-width:72rem; margin:auto; padding:2rem 1.25rem; }
+  h1, h2, h3 { font-family:"Bricolage Grotesque", system-ui, sans-serif; line-height:1.05; }
+  h1 { font-size:clamp(2.4rem,5vw,3.8rem); margin:.5rem 0 1rem; }
+  h1 span { display:block; }
+  .top { display:grid; grid-template-columns:1fr 1fr; gap:2.5rem; align-items:center; }
+  textarea { width:100%; border:0; border-radius:8px; padding:1rem; font:inherit; color:var(--ink); background:#fff; resize:vertical; }
+  button { font:inherit; font-weight:600; border-radius:8px; padding:.75rem 1.4rem; cursor:pointer;
+           border:1px solid #ffffff99; background:transparent; color:#fff; }
+  .main { background:var(--pale); color:var(--ink); border-color:var(--pale); }
+  button:disabled { opacity:.6; cursor:wait; }
+  button:focus-visible, textarea:focus-visible { outline:3px solid var(--amber); outline-offset:2px; }
+  .row { display:flex; gap:.75rem; flex-wrap:wrap; margin-top:.75rem; }
+  .stacks { display:grid; grid-template-columns:repeat(3,1fr); gap:1rem; align-items:end; margin:3rem 0; }
+  .stack ul { list-style:none; margin:0; padding:0 .5rem; }
+  .stack li { background:#f7f9fd; color:var(--ink); border-left:7px solid var(--c); border-radius:4px;
+              padding:.6rem .8rem; margin-bottom:.5rem; box-shadow:0 6px 0 #0003; font-weight:600; font-size:.95rem; }
+  .stack h3 { margin:0; padding:1.2rem; text-align:center; color:var(--ink); background:var(--c);
+              border-radius:10px; box-shadow:0 10px 0 #0004; transform:perspective(500px) rotateX(14deg); }
+  #output h2 { margin-bottom:.75rem; }
+  footer { margin-top:3rem; font-size:.9rem; opacity:.8; }
+  @media (max-width:800px) { .top, .stacks { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <div>
+      <h1><span>Vague request in.</span><span>Clear brief out.</span></h1>
+      <p>“Build a modern website” means one thing to a client and another to a developer. BriefReady shows what is settled and what still needs asking.</p>
+    </div>
+    <div>
+      <label for="request">Paste your client’s request</label>
+      <textarea id="request" rows="7" maxlength="4000"></textarea>
+      <div class="row">
+        <button class="main" id="make">Create brief</button>
+        <button id="sample">Try a sample request</button>
+      </div>
+      <p id="status" role="status"></p>
+    </div>
+  </div>
+
+  <p id="note">Example of how a request gets sorted:</p>
+  <div class="stacks">
+    <div class="stack" style="--c:var(--green)"><ul id="confirmed"><li>Website for my bakery</li></ul><h3>Confirmed <span>1</span></h3></div>
+    <div class="stack" style="--c:var(--amber)"><ul id="unclear"><li>“modern”</li></ul><h3>Unclear <span>1</span></h3></div>
+    <div class="stack" style="--c:var(--red)"><ul id="missing"><li>Deadline</li><li>Photos and prices</li></ul><h3>Missing <span>2</span></h3></div>
+  </div>
+
+  <section id="output" hidden>
+    <h2>Your brief (edit anything)</h2>
+    <textarea id="brief" rows="22" aria-label="Your brief"></textarea>
+    <div class="row"><button class="main" id="copy">Copy brief</button></div>
+  </section>
+
+  <footer>Your text is sent to Google’s Gemini to create the brief. Don’t paste private details.</footer>
+</main>
+
+<script>
+  const $ = id => document.getElementById(id);
+
+  function fill(id, items = []) {
+    $(id).replaceChildren(...items.map(text => {
+      const li = document.createElement("li");
+      li.textContent = text;
+      return li;
+    }));
+    $(id).nextElementSibling.querySelector("span").textContent = items.length;
+  }
+
+  $("sample").onclick = () => {
+    $("request").value = "Hi, I need a website for my bakery. It should look modern and let people order cakes online. I want it soon, before the festive season if possible. Budget isn't huge. Maybe some payment thing also.";
+  };
+
+  $("make").onclick = async () => {
+    $("make").disabled = true;
+    $("status").textContent = "Creating your brief. This can take a minute.";
+    try {
+      const res = await fetch("/brief", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ request: $("request").value })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      ["confirmed", "unclear", "missing"].forEach(key => fill(key, data.data[key]));
+      $("note").textContent = "Your request, sorted:";
+      $("brief").value = data.brief;
+      $("output").hidden = false;
+      $("status").textContent = "Brief ready. Check it before you send it.";
+    } catch (err) {
+      $("status").textContent = err.message || "Something went wrong. Try again.";
+    }
+    $("make").disabled = false;
+  };
+
+  $("copy").onclick = async () => {
+    try {
+      await navigator.clipboard.writeText($("brief").value);
+      $("status").textContent = "Brief copied.";
+    } catch {
+      $("brief").select();
+      $("status").textContent = "Press Cmd+C or Ctrl+C to copy the selected text.";
+    }
+  };
+</script>
+</body>
+</html>
