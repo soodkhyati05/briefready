@@ -75,6 +75,7 @@ def clean(data):
             raise ValueError(f"bad {status} list")
         need = "question" if status == "missing" else "quote"
         fields += [field(i, status) for i in items if isinstance(i.get(need), str) and i[need].strip()]
+    fields = list({f["title"].lower(): f for f in reversed(fields)}.values())[::-1]
     if not fields:
         raise ValueError("nothing usable returned")
     deliverables = data.get("deliverables")
