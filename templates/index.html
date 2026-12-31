@@ -56,6 +56,11 @@
   .steps { display:flex; flex-wrap:wrap; gap:.6rem; padding:0; list-style-position:inside; }
   .steps li { border:1px solid #ffffff66; border-radius:99px; padding:.25rem 1rem; }
   #output { scroll-margin-top:1rem; padding-top:2rem; }
+  .questions { margin-top:1rem; }
+  #brief { background:#fff; border:1px solid var(--line); border-radius:8px; padding:1.5rem; margin-top:.5rem; }
+  #brief h4 { margin:1rem 0 .25rem; } #brief ul { margin:0; padding-left:1.2rem; } .raw { white-space:pre-wrap; }
+  summary { cursor:pointer; padding:1rem 0; font-weight:600; }
+  .note { background:#f8c552; color:var(--ink); border-radius:8px; padding:.7rem 1rem; }
 </style>
 </head>
 <body>
@@ -76,6 +81,7 @@
       <span>Try an example:</span>
       <button id="sample">Bakery</button>
       <button id="fest">College fest</button>
+      <button id="shop">Shop website</button>
       <button class="send" id="make">Sort my request</button>
     </div>
     <p id="status" role="status"></p>
@@ -88,28 +94,31 @@
     <div class="stack missing"><ul></ul><h3></h3></div>
   </div>
 
-    <section class="sheet">
-      <div class="head"><h2>Your brief</h2><strong id="counts"></strong></div>
-      <p class="muted" id="original"></p>
+    <p id="basic" class="note" hidden><strong>Basic mode:</strong> the AI is unavailable, so this used simple word matching. Try again later for a full analysis.</p>
+    <section class="sheet questions">
+      <div class="head"><h2>Answer the open points</h2><strong id="counts"></strong></div>
       <div id="fields"></div>
     </section>
     <section class="sheet">
-      <h2>Brief to send</h2>
-      <p class="muted">Updates as you answer. You can edit it before copying.</p>
-      <textarea id="brief" rows="18" aria-label="Brief to send"></textarea>
-      <p class="muted">Send the link to your client or developer. They can answer and send a new link back. Anyone with the link can read the brief.</p>
+      <div class="head"><h2>Final brief</h2><strong id="state" role="status"></strong></div>
+      <p class="muted">Click into the brief to edit it.</p>
+      <div id="brief" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Final brief"></div>
+      <p class="muted" id="need"></p>
       <div class="row">
         <button class="main" id="copy">Copy brief</button>
+        <button id="pdf">Download PDF</button>
         <button id="approve">I’m the client: approve</button>
         <button id="share">Copy link to share</button>
         <button id="rebuild" hidden>Rebuild from answers</button>
       </div>
+      <p class="muted">Anyone with the link can read the brief.</p>
     </section>
   </div>
 
   <footer>Your text is sent to Google’s Gemini to create the brief. Don’t paste private details.</footer>
 </main>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script>
   const $ = id => document.getElementById(id);
   let brief, edited = false;
@@ -121,20 +130,40 @@
     return node;
   }
 
-  const heading = () => brief.approved
-    ? `PROJECT BRIEF (approved by client on ${brief.approved})`
-    : "PROJECT BRIEF (draft, not yet approved by client)";
+  const openKeys = () => {
+    const open = brief.fields.filter(f => f.status !== "confirmed");
+    return open.filter(f => f.key ?? true);   // old links have no key flag
+  };
+  const stateName = () => brief.approved ? "Approved"
+    : !openKeys().length && brief.fields.some(f => f.answered) ? "Client answered" : "Draft";
+  const heading = () => `PROJECT BRIEF · ${stateName()}${brief.approved ? " " + brief.approved : ""}`;
 
-  function briefText() {
-    const list = (title, items) => ["", title, ...(items.length ? items : ["- None"])];
-    const by = s => brief.fields.filter(f => f.status === s);
-    return [heading(), "", "Original request", `"${brief.request}"`,
-      ...list("Confirmed requirements", by("confirmed").map(f => `- ${f.title}: ${f.value}`)),
-      ...list("Unclear wording", by("unclear").map(f => `- ${f.title}: ${f.note}`)),
-      ...list("Decisions still missing", by("missing").map(f => `- ${f.title}`)),
-      ...list("Deliverables checklist", brief.deliverables.map(d => `[ ] ${d}`)),
-      ...list("Questions for the client", brief.fields.filter(f => f.status !== "confirmed").map(f => `- ${f.question}`))
-    ].join("\n");
+  function sections() {
+    const done = brief.fields.filter(f => f.status === "confirmed");
+    const seen = new Set(done.map(f => f.value.toLowerCase()));
+    return [["Client’s request", [brief.request]],
+      ["Confirmed", done.map(f => `${f.title}: ${f.value}`)],
+      ["Still open", brief.fields.filter(f => f.status !== "confirmed").map(f => `${f.title}: ${f.question}`)],
+      ["Deliverables", [...new Set(brief.deliverables)].filter(d => !seen.has(d.toLowerCase()))]
+    ].filter(([, items]) => items.length);
+  }
+
+  function preview(text) {
+    if (text !== undefined) return $("brief").replaceChildren(el("div", text, "raw"));
+    const nodes = [el("h3", heading(), "title")];
+    for (const [name, items] of sections()) {
+      const list = el("ul");
+      list.append(...items.map(i => el("li", i)));
+      nodes.push(el("h4", name), list);
+    }
+    $("brief").replaceChildren(...nodes);
+  }
+
+  function restamp() {
+    const line = $("brief").querySelector(".title, .raw");
+    if (!line) return;
+    const node = line.classList.contains("raw") ? line.firstChild : line;
+    if (node) node.textContent = node.textContent.replace(/PROJECT BRIEF[^\n]*/, heading());
   }
 
   function answer(field, value) {
@@ -196,17 +225,25 @@
     drawStacks(brief.fields);
     const count = s => brief.fields.filter(f => f.status === s).length;
     $("counts").textContent = `${count("confirmed")} confirmed, ${count("unclear")} unclear, ${count("missing")} missing`;
-    $("original").textContent = `“${brief.request}”`;
-    $("fields").replaceChildren(...brief.fields.map(card));
-    if (!edited) $("brief").value = briefText();
+    const open = brief.fields.filter(f => f.status !== "confirmed" || f.editing);
+    const done = brief.fields.filter(f => f.status === "confirmed" && !f.editing);
+    const more = el("details");
+    more.append(el("summary", `Confirmed details (${done.length})`), ...done.map(card));
+    $("fields").replaceChildren(...open.map(card), more);
+    $("basic").hidden = !brief.basic;
+    if (!edited) preview(); else restamp();
     $("rebuild").hidden = !edited;
+    const left = openKeys();
+    $("state").textContent = stateName();
     $("approve").textContent = brief.approved ? "Approved" : "I’m the client: approve";
-    $("approve").disabled = Boolean(brief.approved);
+    $("approve").disabled = Boolean(brief.approved) || left.length > 0;
+    $("need").textContent = left.length ? `To approve, first answer: ${left.map(f => f.title).join(", ")}` : "";
   }
 
   $("sample").onclick = () => {
     $("request").value = "Hi, I need a website for my bakery. It should look modern and let people order cakes online. I want it soon, before the festive season if possible. Budget isn't huge.";
   };
+  $("shop").onclick = () => { $("request").value = "I need a modern website for my shop soon, not too expensive."; };
   $("fest").onclick = () => {
     $("request").value = "We need a simple website for our fest, ASAP.";
   };
@@ -240,26 +277,38 @@
 
   $("brief").oninput = () => {
     edited = true;
-    if (brief.approved) {
-      brief.approved = "";
-      $("brief").value = $("brief").value.replace(/^PROJECT BRIEF.*/, heading());
-    }
+    brief.approved = "";
     render();
   };
   $("approve").onclick = () => {
+    if (openKeys().length) return;
     brief.approved = new Date().toLocaleDateString("en-GB");
-    if (edited) $("brief").value = $("brief").value.replace(/^PROJECT BRIEF.*/, heading());
     render();
-    $("status").textContent = "Approved. Copy the brief or a new link and send it to your developer.";
+    $("status").textContent = "Approved. Download it or send a new link.";
+  };
+  $("pdf").onclick = () => {
+    if (!window.jspdf) return void ($("status").textContent = "PDF tool didn’t load. Check your connection.");
+    const doc = new window.jspdf.jsPDF({ unit: "pt", format: "a4" });
+    let y = 60;
+    for (const line of $("brief").innerText.split("\n")) {
+      const head = line.startsWith("PROJECT BRIEF");
+      doc.setFontSize(head ? 16 : 11);
+      for (const part of doc.splitTextToSize(line.replace(/₹/g, "Rs ").replace(/[“”]/g, '"').replace(/[‘’]/g, "'"), 480)) {
+        if (y > 790) { doc.addPage(); y = 60; }
+        doc.text(part, 56, y);
+        y += head ? 24 : 16;
+      }
+    }
+    doc.save("brief.pdf");
   };
   $("rebuild").onclick = () => { edited = false; render(); };
 
   $("copy").onclick = async () => {
     try {
-      await navigator.clipboard.writeText($("brief").value);
+      await navigator.clipboard.writeText($("brief").innerText);
       $("status").textContent = "Brief copied.";
     } catch {
-      $("brief").select();
+      getSelection().selectAllChildren($("brief"));
       $("status").textContent = "Press Cmd+C or Ctrl+C to copy the selected text.";
     }
   };
@@ -277,7 +326,7 @@
   };
 
   $("share").onclick = async () => {
-    const link = pack({ brief, text: edited ? $("brief").value : "" })
+    const link = pack({ brief, text: edited ? $("brief").innerText : "" })
       .then(code => location.origin + location.pathname + "#z=" + code);
     try {
       // Safari only allows copying if the write starts straight from the click.
@@ -300,7 +349,7 @@
       if (!ok || !Array.isArray(shared.brief.deliverables)) throw new Error();
       brief = shared.brief;
       edited = Boolean(shared.text);
-      if (edited) $("brief").value = shared.text;
+      if (edited) preview(shared.text);
       $("request").value = brief.request;
       render();
       $("output").hidden = false;
