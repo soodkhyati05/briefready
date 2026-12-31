@@ -53,8 +53,27 @@ def check_quotes(fields, request_text):
         else:
             f["sentence"] = found[0]
             continue
-        f.update(status="unclear", note=reason, value="")
+        f.update(status="unclear", note=reason, value="", demoted=quote)
     return fields
+
+
+def merge_repeats(fields):
+    """Drop repeats: same title, or a failed "confirmed" item the model also listed as unclear."""
+    def words(f):
+        return set(normal(f["title"]).split())
+
+    kept = []
+    for f in fields:
+        quote = f.pop("demoted", None)
+        if any(normal(o["title"]) == normal(f["title"]) for o in kept):
+            continue
+        if quote is not None:
+            others = [o for o in fields if o is not f and o["status"] == "unclear" and "demoted" not in o]
+            phrases = [(o, normal(o["note"].split('"')[1])) for o in others if o["note"].count('"') > 1]
+            if any(words(o) & words(f) for o in others) or any(p and (p in quote or quote in p) for _, p in phrases):
+                continue
+        kept.append(f)
+    return kept
 
 
 def field(item, status):
@@ -130,6 +149,7 @@ def brief():
             )
             result = clean(json.loads(response.text))
             check_quotes(result["fields"], text)
+            result["fields"] = merge_repeats(result["fields"])
             add_vague(result["fields"], text)
             return jsonify(request=text, **result)
         except Exception:
